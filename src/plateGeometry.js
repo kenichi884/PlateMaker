@@ -5,37 +5,37 @@
  * - 台座厚さ: 2.0 mm (z = 0.0 〜 2.0 mm)
  * - 線画盛り上がり厚さ: 2.0 mm (z = 2.0 〜 4.0 mm, 合計 4.0 mm厚)
  * - 台座形状:
- *   1. square  : 40mm × 40mm の正方形
- *   2. circle  : 直径 40mm の丸
- *   3. bell    : 40mm × 50mm の釣鐘型
- *   4. heart   : 50mm × 40mm のハート形
- *   5. contour : 線画の外側の輪郭から2mm外側に膨らんだ形で50×50mmの大きさ
+ *   1. square   : 37.6mm × 37.6mm の正方形
+ *   2. circle   : 直径 37.6mm の丸
+ *   3. triangle : 33mm × 32mm のギターピック トライアングル型
+ *   4. teardrop : 26mm × 30.5mm のギターピック ティアドロップ型
+ *   5. contour  : 線画の外側の輪郭から指定mm外側に膨らんだ形で50×50mmの大きさ
  */
 
 export const PLATE_SHAPES = {
   square: {
     id: 'square',
-    label: '正方形 (40×40mm)',
-    widthMm: 40,
-    heightMm: 40
+    label: '正方形 (37.6×37.6mm)',
+    widthMm: 37.6,
+    heightMm: 37.6
   },
   circle: {
     id: 'circle',
-    label: '丸 (直径40mm)',
-    widthMm: 40,
-    heightMm: 40
+    label: '丸 (直径37.6mm)',
+    widthMm: 37.6,
+    heightMm: 37.6
   },
-  bell: {
-    id: 'bell',
-    label: '釣鐘型 (40×40mm)',
-    widthMm: 40,
-    heightMm: 40
+  triangle: {
+    id: 'triangle',
+    label: 'トライアングル (33×32mm)',
+    widthMm: 33,
+    heightMm: 32
   },
-  heart: {
-    id: 'heart',
-    label: 'ハート形 (40×40mm)',
-    widthMm: 40,
-    heightMm: 40
+  teardrop: {
+    id: 'teardrop',
+    label: 'ティアドロップ (26×30.5mm)',
+    widthMm: 26,
+    heightMm: 30.5
   },
   contour: {
     id: 'contour',
@@ -50,41 +50,28 @@ export const RELIEF_THICKNESS_MM = 1.0;
 export const TOTAL_THICKNESS_MM = Number((BASE_THICKNESS_MM + RELIEF_THICKNESS_MM).toFixed(2)); // 1.4 mm
 export const DEFAULT_CONTOUR_OFFSET_MM = 1.0;
 
-// ハート形状の高精度ポリゴンキャッシュ（40x40mmに厳密正規化）
-let cachedHeartPolygon = null;
-
-function getHeartPolygon() {
-  if (cachedHeartPolygon) return cachedHeartPolygon;
-  const N = 360;
-  const rawPts = [];
+/**
+ * ポリゴンのバウンディングボックスを指定サイズ (widthMm × heightMm) の原点中心に正規化
+ */
+function normalizePolygonToBox(rawPts, widthMm, heightMm) {
   let minX = Infinity, maxX = -Infinity;
   let minY = Infinity, maxY = -Infinity;
-
-  for (let i = 0; i < N; i++) {
-    const t = (i * Math.PI * 2) / N;
-    const x = 16 * Math.pow(Math.sin(t), 3);
-    const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
-    rawPts.push([x, y]);
+  for (const [x, y] of rawPts) {
     if (x < minX) minX = x;
     if (x > maxX) maxX = x;
     if (y < minY) minY = y;
     if (y > maxY) maxY = y;
   }
-
-  // 幅 40.0mm (-20.0 〜 +20.0), 高さ 40.0mm (-20.0 〜 +20.0) に厳密正規化
-  cachedHeartPolygon = rawPts.map(([x, y]) => [
-    ((x - minX) / (maxX - minX) - 0.5) * 40.0,
-    ((y - minY) / (maxY - minY) - 0.5) * 40.0
+  return rawPts.map(([x, y]) => [
+    ((x - minX) / (maxX - minX) - 0.5) * widthMm,
+    ((y - minY) / (maxY - minY) - 0.5) * heightMm
   ]);
-  return cachedHeartPolygon;
 }
 
 /**
- * 点 (x, y) がハート形 (40x40mm) の内部にあるか判定
+ * 共通ポリゴン点包含判定（Ray Casting法）
  */
-function isPointInHeart(x, y) {
-  if (x < -20.0 || x > 20.0 || y < -20.0 || y > 20.0) return false;
-  const poly = getHeartPolygon();
+function isPointInPolygon(x, y, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const xi = poly[i][0], yi = poly[i][1];
@@ -95,54 +82,147 @@ function isPointInHeart(x, y) {
   return inside;
 }
 
-/**
- * 釣鐘型 (40x40mm: x in [-20, 20], y in [-20, 20]) の内部判定
- */
-function isPointInBell(x, y) {
-  if (y < -20.0 || y > 20.0 || x < -20.0 || x > 20.0) return false;
-  const ax = Math.abs(x);
-  // 正規化高さ t in [0, 1] (0 = 下端 -20mm, 1 = 上端 +20mm)
-  const t = (y + 20.0) / 40.0;
+// ギターピック ティアドロップ型ポリゴンキャッシュ（26x30.5mmに厳密正規化）
+let cachedTeardropPickPolygon = null;
 
-  let halfW = 0;
-  if (t < 0.06) {
-    // 下端の丸みエッジ (t = 0 で 17.5mm -> t = 0.06 で 20.0mm)
-    const u = t / 0.06;
-    halfW = 17.5 + 2.5 * Math.sqrt(Math.max(0, 1 - Math.pow(1 - u, 2)));
-  } else if (t < 0.22) {
-    // 裾の広がり部分（最大幅 40mm = 半幅 20.0mm）
-    const u = (t - 0.06) / 0.16;
-    halfW = 20.0 - 2.6 * (u * u * (3 - 2 * u));
-  } else if (t < 0.62) {
-    // 釣鐘の胴体（緩やかなテーパー）
-    const u = (t - 0.22) / 0.40;
-    halfW = 17.4 - 1.8 * u;
-  } else if (t < 0.90) {
-    // 上部ドーム肩（丸く絞る）
-    const u = (t - 0.62) / 0.28;
-    halfW = 15.6 * Math.sqrt(Math.max(0, 1 - Math.pow(u, 1.85)));
-  } else {
-    // 頂部の竜頭（ベルの吊り手リング突起: t = 0.88〜1.0, 中心 (0, 17.0mm), 半径 3.0mm）
-    const dy = y - 17.0;
-    const r = 3.0;
-    if (dy * dy <= r * r) {
-      halfW = Math.sqrt(Math.max(0, r * r - dy * dy));
-    } else {
-      halfW = 0;
+function getTeardropPickPolygon() {
+  if (cachedTeardropPickPolygon) return cachedTeardropPickPolygon;
+
+  const evalCubic = (p0, c0, c1, p1, t) => {
+    const u = 1 - t;
+    return [
+      u * u * u * p0[0] + 3 * u * u * t * c0[0] + 3 * u * t * t * c1[0] + t * t * t * p1[0],
+      u * u * u * p0[1] + 3 * u * u * t * c0[1] + 3 * u * t * t * c1[1] + t * t * t * p1[1]
+    ];
+  };
+
+  // 右半分の3次ベジェ曲線（上頂点 -> 右最広部 -> 下先端）
+  const top = [0.0, 1.0];
+  const rightWide = [1.0, 0.38];
+  const bottomTip = [0.0, -1.0];
+
+  const upperSeg = [top, [0.58, 1.0], [1.0, 0.72], rightWide];
+  const lowerSeg = [rightWide, [1.0, 0.04], [0.16, -1.0], bottomTip];
+
+  const rightHalf = [];
+  const steps = 90;
+  for (let i = 0; i < steps; i++) {
+    rightHalf.push(evalCubic(...upperSeg, i / steps));
+  }
+  for (let i = 0; i <= steps; i++) {
+    rightHalf.push(evalCubic(...lowerSeg, i / steps));
+  }
+
+  // 左半分を鏡面反転して閉曲線を作成
+  const rawPts = [...rightHalf];
+  for (let i = rightHalf.length - 2; i >= 1; i--) {
+    rawPts.push([-rightHalf[i][0], rightHalf[i][1]]);
+  }
+
+  cachedTeardropPickPolygon = normalizePolygonToBox(rawPts, 26.0, 30.5);
+  return cachedTeardropPickPolygon;
+}
+
+/**
+ * ギターピック ティアドロップ型 (横幅26mm × 縦30.5mm: x in [-13, 13], y in [-15.25, 15.25]) の内部判定
+ */
+function isPointInTeardropPick(x, y) {
+  if (x < -13.0 || x > 13.0 || y < -15.25 || y > 15.25) return false;
+  return isPointInPolygon(x, y, getTeardropPickPolygon());
+}
+
+// ギターピック トライアングル型ポリゴンキャッシュ（33x32mmに厳密正規化）
+let cachedTrianglePickPolygon = null;
+
+function getTrianglePickPolygon() {
+  if (cachedTrianglePickPolygon) return cachedTrianglePickPolygon;
+
+  // 逆向き（上辺が広く膨らみ、下向き頂点）のトライアングル型ギターピック
+  // 3つの円弧辺（R_in）を半径 r で角丸オフセットした G1 連続閉曲線を生成
+  const pts = [
+    [0.0, -0.57735],    // 下頂点
+    [0.5, 0.288675],    // 右上角
+    [-0.5, 0.288675]    // 左上角
+  ];
+  const R_in = 1.15;
+  const r = 0.085;
+
+  // 各辺（反時計回り: 0->1, 1->2, 2->0）の円中心と法線角度範囲を算出
+  const edges = [];
+  for (let i = 0; i < 3; i++) {
+    const A = pts[i];
+    const B = pts[(i + 1) % 3];
+    const dx = B[0] - A[0];
+    const dy = B[1] - A[1];
+    const len = Math.hypot(dx, dy);
+    const tx = dx / len;
+    const ty = dy / len;
+    // 反時計回りの右手が外向き法線
+    const nx = ty;
+    const ny = -tx;
+    const dist = Math.sqrt(R_in * R_in - (len * 0.5) * (len * 0.5));
+    const cx = (A[0] + B[0]) * 0.5 - nx * dist;
+    const cy = (A[1] + B[1]) * 0.5 - ny * dist;
+
+    const aStart = Math.atan2(A[1] - cy, A[0] - cx);
+    let aEnd = Math.atan2(B[1] - cy, B[0] - cx);
+    while (aEnd < aStart) aEnd += Math.PI * 2;
+    edges.push({ cx, cy, aStart, aEnd, A });
+  }
+
+  const rawPts = [];
+  const edgeSteps = 80;
+  const cornerSteps = 24;
+
+  for (let i = 0; i < 3; i++) {
+    const prevEdge = edges[(i + 2) % 3];
+    const currEdge = edges[i];
+
+    // 頂点 i の角丸アーク (prevEdge.aEnd -> currEdge.aStart)
+    const caStart = prevEdge.aEnd;
+    let caEnd = currEdge.aStart;
+    while (caEnd < caStart) caEnd += Math.PI * 2;
+    for (let s = 0; s < cornerSteps; s++) {
+      const a = caStart + ((caEnd - caStart) * s) / cornerSteps;
+      rawPts.push([
+        currEdge.A[0] + r * Math.cos(a),
+        currEdge.A[1] + r * Math.sin(a)
+      ]);
+    }
+
+    // 辺 i の膨らみ円弧 (currEdge.aStart -> currEdge.aEnd)
+    for (let s = 0; s < edgeSteps; s++) {
+      const a = currEdge.aStart + ((currEdge.aEnd - currEdge.aStart) * s) / edgeSteps;
+      rawPts.push([
+        currEdge.cx + (R_in + r) * Math.cos(a),
+        currEdge.cy + (R_in + r) * Math.sin(a)
+      ]);
     }
   }
 
-  // ドーム頂部と竜頭の接続を滑らかにブレンド
-  if (t >= 0.84 && t <= 0.93) {
-    const dy = y - 17.0;
-    const r = 3.0;
-    const crownW = dy * dy <= r * r ? Math.sqrt(Math.max(0, r * r - dy * dy)) : 0;
-    const u = Math.min(1, (t - 0.62) / 0.28);
-    const domeW = 15.6 * Math.sqrt(Math.max(0, 1 - Math.pow(u, 1.85)));
-    halfW = Math.max(domeW, crownW, 3.0);
+  let minX = Infinity, maxX = -Infinity;
+  let minY = Infinity, maxY = -Infinity;
+  for (const [x, y] of rawPts) {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
   }
 
-  return ax <= halfW;
+  // 横幅 33.0mm (-16.5 〜 +16.5), 縦 32.0mm (-16.0 〜 +16.0) に厳密正規化
+  cachedTrianglePickPolygon = rawPts.map(([x, y]) => [
+    ((x - minX) / (maxX - minX) - 0.5) * 33.0,
+    ((y - minY) / (maxY - minY) - 0.5) * 32.0
+  ]);
+  return cachedTrianglePickPolygon;
+}
+
+/**
+ * ギターピック トライアングル型 (横幅33mm × 縦32mm: x in [-16.5, 16.5], y in [-16, 16]) の内部判定
+ */
+function isPointInTrianglePick(x, y) {
+  if (x < -16.5 || x > 16.5 || y < -16.0 || y > 16.0) return false;
+  return isPointInPolygon(x, y, getTrianglePickPolygon());
 }
 
 /**
@@ -151,8 +231,8 @@ function isPointInBell(x, y) {
 function isPointInAnalyticShape(shapeId, x, y) {
   switch (shapeId) {
     case 'square': {
-      // 40mm x 40mm の正方形（角のみ半径1.0mmで微小フィレット処理し造形品質を向上）
-      const half = 20.0;
+      // 37.6mm x 37.6mm の正方形（角のみ半径1.0mmで微小フィレット処理し造形品質を向上）
+      const half = 18.8;
       const r = 1.0;
       const ax = Math.abs(x);
       const ay = Math.abs(y);
@@ -163,16 +243,17 @@ function isPointInAnalyticShape(shapeId, x, y) {
       return dx * dx + dy * dy <= r * r;
     }
     case 'circle': {
-      // 直径40mmの丸 (半径20mm)
-      return x * x + y * y <= 20.0 * 20.0;
+      // 直径37.6mmの丸 (半径18.8mm)
+      const radius = 18.8;
+      return x * x + y * y <= radius * radius;
     }
-    case 'bell': {
-      // 40x40mmの釣鐘型
-      return isPointInBell(x, y);
+    case 'triangle': {
+      // 33x32mmのギターピック トライアングル型
+      return isPointInTrianglePick(x, y);
     }
-    case 'heart': {
-      // 40x40mmのハート形
-      return isPointInHeart(x, y);
+    case 'teardrop': {
+      // 26x30.5mmのギターピック ティアドロップ型
+      return isPointInTeardropPick(x, y);
     }
     default:
       return Math.abs(x) <= 20.0 && Math.abs(y) <= 20.0;
@@ -563,7 +644,7 @@ export function buildPlateMasks(lineArtData, shapeId = 'square', options = {}) {
     };
   }
 
-  // 定型プレート (square: 40x40, circle: 40x40, bell: 40x40, heart: 40x40)
+  // 定型プレート (square: 37.6x37.6, circle: 37.6x37.6, triangle: 33x32, teardrop: 26x30.5)
   const plateW = shapeInfo.widthMm;
   const plateH = shapeInfo.heightMm;
   const maxDimMm = Math.max(plateW, plateH);
