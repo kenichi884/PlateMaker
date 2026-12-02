@@ -16,13 +16,15 @@ export function processImageToLineArt(sourceImage, params, resolution = 320) {
     thickness = 0,           // -3 - +5
     invert = false,          // boolean
     imageScale = 88,         // 40 - 130 (%)
+    offsetX = 0,             // -40 - +40 (%) 左右位置調整
+    offsetY = 0,             // -40 - +40 (%) 上下位置調整 (+が上, -が下)
     despeckle = true         // 微小ノイズ除去
   } = params;
 
   const width = resolution;
   const height = resolution;
 
-  // 1. ソース画像を正方形ワークキャンバスへ描画（アスペクト比維持・中央配置）
+  // 1. ソース画像を正方形ワークキャンバスへ描画（アスペクト比維持・位置調整対応）
   const workCanvas = document.createElement('canvas');
   workCanvas.width = width;
   workCanvas.height = height;
@@ -36,12 +38,12 @@ export function processImageToLineArt(sourceImage, params, resolution = 320) {
   const scaleFactor = (imageScale / 100) * Math.min(width / srcW, height / srcH);
   const drawW = srcW * scaleFactor;
   const drawH = srcH * scaleFactor;
-  const offsetX = (width - drawW) * 0.5;
-  const offsetY = (height - drawH) * 0.5;
+  const drawOffsetX = (width - drawW) * 0.5 + (offsetX / 100) * width;
+  const drawOffsetY = (height - drawH) * 0.5 - (offsetY / 100) * height;
 
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(sourceImage, offsetX, offsetY, drawW, drawH);
+  ctx.drawImage(sourceImage, drawOffsetX, drawOffsetY, drawW, drawH);
 
   const imgData = ctx.getImageData(0, 0, width, height);
   const rgba = imgData.data;

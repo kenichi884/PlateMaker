@@ -24,6 +24,8 @@ const state = {
   contrast: 20,
   blur: 1,
   imageScale: 88,
+  imageOffsetX: 0,
+  imageOffsetY: 0,
   invert: false,
   showPlateGuide: true,
   gridResolution: 280
@@ -107,6 +109,8 @@ function runFullPipeline() {
       thickness: state.thickness,
       invert: state.invert,
       imageScale: state.imageScale,
+      offsetX: state.imageOffsetX,
+      offsetY: state.imageOffsetY,
       despeckle: true
     },
     state.gridResolution
@@ -292,6 +296,29 @@ function bindParameterEvents() {
     schedulePipelineUpdate();
   });
 
+  const formatOffsetText = (v, negLabel, posLabel) => {
+    if (v === 0) return '0% (中央)';
+    return v > 0 ? `+${v}% (${posLabel})` : `${v}% (${negLabel})`;
+  };
+
+  const sliderOffsetX = document.getElementById('slider-offset-x');
+  const valOffsetX = document.getElementById('val-offset-x');
+  sliderOffsetX.addEventListener('input', () => {
+    const v = parseInt(sliderOffsetX.value, 10);
+    state.imageOffsetX = v;
+    valOffsetX.textContent = formatOffsetText(v, '左', '右');
+    schedulePipelineUpdate();
+  });
+
+  const sliderOffsetY = document.getElementById('slider-offset-y');
+  const valOffsetY = document.getElementById('val-offset-y');
+  sliderOffsetY.addEventListener('input', () => {
+    const v = parseInt(sliderOffsetY.value, 10);
+    state.imageOffsetY = v;
+    valOffsetY.textContent = formatOffsetText(v, '下', '上');
+    schedulePipelineUpdate();
+  });
+
   const chkInvert = document.getElementById('chk-invert');
   chkInvert.addEventListener('change', () => {
     state.invert = chkInvert.checked;
@@ -315,6 +342,8 @@ function bindParameterEvents() {
     state.contrast = 20;
     state.blur = 1;
     state.imageScale = 88;
+    state.imageOffsetX = 0;
+    state.imageOffsetY = 0;
     state.invert = false;
 
     sliderThickness.value = '0';
@@ -327,6 +356,10 @@ function bindParameterEvents() {
     valBlur.textContent = '1 px';
     sliderScale.value = '88';
     valScale.textContent = '88%';
+    sliderOffsetX.value = '0';
+    valOffsetX.textContent = '0% (中央)';
+    sliderOffsetY.value = '0';
+    valOffsetY.textContent = '0% (中央)';
     chkInvert.checked = false;
 
     document.querySelectorAll('#mode-selector .mode-tab').forEach((t) => {

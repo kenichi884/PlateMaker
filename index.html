@@ -244,6 +244,34 @@
             <input type="range" id="slider-scale" min="45" max="125" step="1" value="88" />
           </div>
 
+          <!-- 図柄左右位置調整 -->
+          <div class="control-block">
+            <div class="slider-header">
+              <label for="slider-offset-x">図柄の左右位置</label>
+              <span id="val-offset-x" class="slider-val">0% (中央)</span>
+            </div>
+            <input type="range" id="slider-offset-x" min="-40" max="40" step="1" value="0" />
+            <div class="slider-ticks">
+              <span>左 (-40%)</span>
+              <span>0</span>
+              <span>右 (+40%)</span>
+            </div>
+          </div>
+
+          <!-- 図柄上下位置調整 -->
+          <div class="control-block">
+            <div class="slider-header">
+              <label for="slider-offset-y">図柄の上下位置</label>
+              <span id="val-offset-y" class="slider-val">0% (中央)</span>
+            </div>
+            <input type="range" id="slider-offset-y" min="-40" max="40" step="1" value="0" />
+            <div class="slider-ticks">
+              <span>下 (-40%)</span>
+              <span>0</span>
+              <span>上 (+40%)</span>
+            </div>
+          </div>
+
           <!-- 白黒反転 -->
           <div class="toggle-row">
             <label class="toggle-label" for="chk-invert">
